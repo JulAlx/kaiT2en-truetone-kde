@@ -5,7 +5,7 @@
 
 Name:           t2-truetone
 Version:        0.1.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Ambient white point adaptation, evening mode, and auto brightness for T2 Macs
 
 License:        GPL-3.0-or-later
@@ -184,5 +184,9 @@ fi
 %ghost %{_sharedstatedir}/t2-truetone/kwin-plugin-version
 
 %changelog
+* Tue Dec 22 2026 T2 TrueTone KDE Contributors - 0.1.0-2
+- Add 5-sample rolling median filter on ALS readings to suppress low-light noise spikes
+- Replace binary low-light cold/warm gate with smoothstep blending across 1.5-5.0 lx and 5500-6500 K
+
 * Tue Dec 22 2026 T2 TrueTone KDE Contributors - 0.1.0-1
 - Initial Fedora RPM with KDE Plasma 6 KWin self-rebuilding plugin subpackage
