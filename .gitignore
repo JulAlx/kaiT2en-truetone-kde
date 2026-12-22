@@ -1,0 +1,6 @@
+/target
+/kwin-plugin/build
+/dist
+*.swp
+*~
+.DS_Store
