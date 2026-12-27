@@ -1,16 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 T2 TrueTone KDE Contributors
-//! Desktop environment detection and Night Light handoff for GNOME and KDE Plasma.
+// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+//! Desktop environment detection and backend traits for display white point
+//! and Night Light handoff.
 
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
 use zbus::blocking::{Connection, Proxy};
-use zbus::proxy::CacheProperties;
 
-use crate::gnome;
+pub const TICK: Duration = Duration::from_millis(100);
+pub const GAIN_EPS: f64 = 2e-4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Desktop {
-    Kde,
     Gnome,
+    Kde,
+}
+
+/// Compositor backend that applies per-channel linear RGB gains to the
+/// built-in panel and fades back to neutral on shutdown.
+pub trait DisplayOutput {
+    fn checked(&self) -> Instant;
+    fn check(&mut self) -> Result<()>;
+    fn apply(&mut self, gains: [f64; 3]) -> Result<()>;
+    fn restore(&mut self);
+}
+
+/// Keeps the desktop environment's built-in Night Light out of the way while
+/// T2 TrueTone controls the display white point, and restores it cleanly.
+pub trait NightLight {
+    fn sync(&mut self, take_over: bool);
 }
 
 fn env_hint() -> Option<Desktop> {
@@ -50,75 +69,25 @@ pub fn detect() -> Desktop {
     Desktop::Gnome
 }
 
-/// Keeps the desktop environment's built-in Night Light out of the way while
-/// T2 TrueTone controls the display white point, and restores it cleanly.
-pub struct NightLight {
-    desktop: Desktop,
-    /// On KDE, KWin ties the inhibition cookie to the lifetime of the D-Bus
-    /// connection, so holding the connection here ensures an automatic release
-    /// even if the daemon crashes.
-    kde_inhibit: Option<(Connection, u32)>,
-}
-
-impl NightLight {
-    pub fn new(desktop: Desktop) -> Self {
-        NightLight { desktop, kde_inhibit: None }
-    }
-
-    pub fn sync(&mut self, take_over: bool) {
-        match self.desktop {
-            Desktop::Gnome => {
-                if take_over {
-                    gnome::take_over(gnome::NIGHT_LIGHT);
-                } else {
-                    gnome::give_back(gnome::NIGHT_LIGHT);
-                }
-            }
-            Desktop::Kde => {
-                if take_over {
-                    if self.kde_inhibit.is_none() {
-                        match kde_inhibit() {
-                            Ok(pair) => self.kde_inhibit = Some(pair),
-                            Err(e) => eprintln!("t2-truetone: could not inhibit KDE Night Light: {e:#}"),
-                        }
-                    }
-                } else if let Some((conn, cookie)) = self.kde_inhibit.take() {
-                    if let Err(e) = kde_uninhibit(&conn, cookie) {
-                        eprintln!("t2-truetone: could not uninhibit KDE Night Light: {e:#}");
-                    }
-                }
-            }
+impl Desktop {
+    pub fn open_output(self) -> Result<Box<dyn DisplayOutput>> {
+        match self {
+            Desktop::Gnome => Ok(Box::new(crate::mutter::MutterOutput::open()?)),
+            Desktop::Kde => Ok(Box::new(crate::kwin::KwinOutput::open()?)),
         }
     }
-}
 
-impl Drop for NightLight {
-    fn drop(&mut self) {
-        if self.desktop == Desktop::Kde {
-            self.sync(false);
+    pub fn night_light(self) -> Box<dyn NightLight> {
+        match self {
+            Desktop::Gnome => Box::new(crate::gnome::GnomeNightLight),
+            Desktop::Kde => Box::new(crate::kwin::KwinNightLight::new()),
         }
     }
-}
 
-fn kde_inhibit() -> anyhow::Result<(Connection, u32)> {
-    let conn = Connection::session()?;
-    let proxy: Proxy<'_> = zbus::blocking::proxy::Builder::new(&conn)
-        .destination("org.kde.KWin")?
-        .path("/org/kde/KWin/NightLight")?
-        .interface("org.kde.KWin.NightLight")?
-        .cache_properties(CacheProperties::No)
-        .build()?;
-    let cookie: u32 = proxy.call("inhibit", &())?;
-    Ok((conn, cookie))
-}
-
-fn kde_uninhibit(conn: &Connection, cookie: u32) -> anyhow::Result<()> {
-    let proxy: Proxy<'_> = zbus::blocking::proxy::Builder::new(conn)
-        .destination("org.kde.KWin")?
-        .path("/org/kde/KWin/NightLight")?
-        .interface("org.kde.KWin.NightLight")?
-        .cache_properties(CacheProperties::No)
-        .build()?;
-    proxy.call_method("uninhibit", &(cookie,))?;
-    Ok(())
+    pub fn banner(self) -> &'static str {
+        match self {
+            Desktop::Gnome => "GNOME Night Light and auto brightness are turned off while T2 TrueTone is active",
+            Desktop::Kde => "KDE Night Light and built-in auto brightness are paused while T2 TrueTone is active",
+        }
+    }
 }

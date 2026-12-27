@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 T2 TrueTone KDE Contributors
+# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 #
 # Rebuilds and installs t2truetone_kwin.so whenever KWin / kwin-devel updates.
 # Triggered automatically by t2-truetone-kwin-rebuild.path and at boot by
@@ -9,10 +9,10 @@ set -euo pipefail
 
 if [[ -n "${T2_TRUETONE_KWIN_SRC:-}" ]]; then
     SRC_DIR="$T2_TRUETONE_KWIN_SRC"
-elif [[ -f /usr/src/t2-truetone-kwin/CMakeLists.txt ]]; then
-    SRC_DIR="/usr/src/t2-truetone-kwin"
-else
+elif [[ -f /usr/local/src/t2-truetone-kwin/CMakeLists.txt ]]; then
     SRC_DIR="/usr/local/src/t2-truetone-kwin"
+else
+    SRC_DIR="/usr/src/t2-truetone-kwin"
 fi
 STATE_DIR="/var/lib/t2-truetone"
 STAMP_FILE="$STATE_DIR/kwin-plugin-version"
@@ -62,7 +62,7 @@ PLUGIN_SO="${PLUGIN_DIR}/t2truetone_kwin.so"
 # Fast exit when the installed plugin already matches KWIN_PLUGIN_VERSION_STRING.
 if (( FORCE == 0 )) && [[ -f "$STAMP_FILE" ]] && [[ -f "$PLUGIN_SO" ]]; then
     BUILT_VER=$(cat "$STAMP_FILE" 2>/dev/null || true)
-    if [[ "$BUILT_VER" == "$KWIN_VER" ]] && grep -q "org.kde.kwin.PluginFactoryInterface${KWIN_VER}" "$PLUGIN_SO" 2>/dev/null; then
+    if [[ "$BUILT_VER" == "$KWIN_VER" ]] && grep -aFq "org.kde.kwin.PluginFactoryInterface${KWIN_VER}" "$PLUGIN_SO" 2>/dev/null; then
         exit 0
     fi
 fi

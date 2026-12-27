@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
-// Copyright (C) 2026 T2 TrueTone KDE Contributors
+// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 //! Session daemon: sensor in, display color gains and brightness target out, at 10 Hz.
 
 use std::collections::VecDeque;
@@ -9,22 +9,17 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 
 use crate::als::{self, Sample};
 use crate::autobright;
 use crate::config::{self, Config};
-use crate::desktop::{self, Desktop, NightLight};
-use crate::gamma::{self, Base, LUT_LEN};
-use crate::kwin::Kwin;
+use crate::desktop::{self, Desktop, DisplayOutput, TICK};
 use crate::model::{self, Locus, Vec3};
-use crate::mutter::{Mutter, Panel};
 use crate::night;
 use crate::status::{self, Status};
 
-const TICK: Duration = Duration::from_millis(100);
 const CHECK_EVERY: Duration = Duration::from_secs(3);
-const GAIN_EPS: f64 = 2e-4;
 /// Rolling median window over 2 Hz ALS samples (~2.5 s) to reject transient
 /// low-light chromaticity spikes without lagging sustained lighting changes.
 const FILTER_WINDOW: usize = 5;
@@ -68,166 +63,6 @@ static STOP: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_signal(_: libc::c_int) {
     STOP.store(true, Ordering::SeqCst);
-}
-
-struct MutterOutput {
-    mutter: Mutter,
-    panel: Panel,
-    base: Base,
-    sent: Option<[f64; 3]>,
-    checked: Instant,
-}
-
-impl MutterOutput {
-    fn open() -> Result<Self> {
-        let mutter = Mutter::connect()?;
-        let panel = mutter.panel()?;
-        let cur = mutter.get_gamma(&panel)?;
-        let base = if cur[0].len() != LUT_LEN {
-            let b = gamma::base_from(&cur);
-            gamma::save_base(&b);
-            b
-        } else {
-            gamma::load_base().unwrap_or_else(gamma::identity)
-        };
-        Ok(MutterOutput { mutter, panel, base, sent: None, checked: Instant::now() })
-    }
-
-    /// Re-read the panel and detect a LUT that mutter rewrote on its own.
-    fn check(&mut self) -> Result<()> {
-        self.checked = Instant::now();
-        let panel = self.mutter.panel()?;
-        if panel.serial != self.panel.serial || panel.crtc != self.panel.crtc {
-            self.panel = panel;
-            self.sent = None;
-        }
-        let len = self.mutter.gamma_len(&self.panel)?;
-        if len != LUT_LEN {
-            let cur = self.mutter.get_gamma(&self.panel)?;
-            self.base = gamma::base_from(&cur);
-            gamma::save_base(&self.base);
-            self.sent = None;
-        }
-        Ok(())
-    }
-
-    fn apply(&mut self, gains: [f64; 3]) -> Result<()> {
-        if let Some(s) = self.sent {
-            if (0..3).all(|i| (s[i] - gains[i]).abs() < GAIN_EPS) {
-                return Ok(());
-            }
-        }
-        self.mutter.set_gamma(&self.panel, &gamma::build(&self.base, gains))?;
-        self.sent = Some(gains);
-        Ok(())
-    }
-
-    /// Fade back to the base LUT over about 1.5 s.
-    fn restore(&mut self) {
-        let from = self.sent.unwrap_or([1.0; 3]);
-        for i in 1..=15 {
-            let t = i as f64 / 15.0;
-            let k = t * t * (3.0 - 2.0 * t);
-            let g = [0, 1, 2].map(|c| from[c] + (1.0 - from[c]) * k);
-            if let Err(e) = self.mutter.set_gamma(&self.panel, &gamma::build(&self.base, g)) {
-                eprintln!("t2-truetone: could not restore the panel LUT: {e:#}");
-                return;
-            }
-            std::thread::sleep(TICK);
-        }
-    }
-}
-
-struct KwinOutput {
-    kwin: Kwin,
-    sent: Option<[f64; 3]>,
-    checked: Instant,
-}
-
-impl KwinOutput {
-    fn open() -> Result<Self> {
-        let kwin = Kwin::connect()?;
-        Ok(KwinOutput { kwin, sent: None, checked: Instant::now() })
-    }
-
-    fn check(&mut self) -> Result<()> {
-        self.checked = Instant::now();
-        if !self.kwin.has_internal_output()? {
-            return Err(anyhow!("built-in panel is no longer active in KWin"));
-        }
-        Ok(())
-    }
-
-    fn apply(&mut self, gains: [f64; 3]) -> Result<()> {
-        if let Some(s) = self.sent {
-            if (0..3).all(|i| (s[i] - gains[i]).abs() < GAIN_EPS) {
-                return Ok(());
-            }
-        }
-        self.kwin.set_channel_factors(gains)?;
-        self.sent = Some(gains);
-        Ok(())
-    }
-
-    /// Fade back to neutral white over about 1.5 s, then release KWin control.
-    fn restore(&mut self) {
-        let from = self.sent.unwrap_or([1.0; 3]);
-        for i in 1..=15 {
-            let t = i as f64 / 15.0;
-            let k = t * t * (3.0 - 2.0 * t);
-            let g = [0, 1, 2].map(|c| from[c] + (1.0 - from[c]) * k);
-            if let Err(e) = self.kwin.set_channel_factors(g) {
-                eprintln!("t2-truetone: could not restore KWin channel factors: {e:#}");
-                return;
-            }
-            std::thread::sleep(TICK);
-        }
-        if let Err(e) = self.kwin.reset() {
-            eprintln!("t2-truetone: could not reset KWin TrueTone plugin: {e:#}");
-        }
-    }
-}
-
-enum Output {
-    Mutter(MutterOutput),
-    Kwin(KwinOutput),
-}
-
-impl Output {
-    fn open(desktop: Desktop) -> Result<Self> {
-        match desktop {
-            Desktop::Gnome => Ok(Output::Mutter(MutterOutput::open()?)),
-            Desktop::Kde => Ok(Output::Kwin(KwinOutput::open()?)),
-        }
-    }
-
-    fn checked(&self) -> Instant {
-        match self {
-            Output::Mutter(o) => o.checked,
-            Output::Kwin(o) => o.checked,
-        }
-    }
-
-    fn check(&mut self) -> Result<()> {
-        match self {
-            Output::Mutter(o) => o.check(),
-            Output::Kwin(o) => o.check(),
-        }
-    }
-
-    fn apply(&mut self, gains: [f64; 3]) -> Result<()> {
-        match self {
-            Output::Mutter(o) => o.apply(gains),
-            Output::Kwin(o) => o.apply(gains),
-        }
-    }
-
-    fn restore(&mut self) {
-        match self {
-            Output::Mutter(o) => o.restore(),
-            Output::Kwin(o) => o.restore(),
-        }
-    }
 }
 
 fn smooth_lab(state: &mut Option<Vec3>, target: Vec3, dt: f64, tau: f64) -> Vec3 {
@@ -293,10 +128,10 @@ pub fn run() -> Result<()> {
     let locus = Locus::new();
     let mut cfg = config::load();
     let mut cfg_mtime = config::mtime();
-    let mut night_light = NightLight::new(desktop);
+    let mut night_light = desktop.night_light();
     night_light.sync(cfg.true_tone || cfg.night);
 
-    let mut out: Option<Output> = None;
+    let mut out: Option<Box<dyn DisplayOutput>> = None;
     let mut out_retry = Instant::now();
     let mut last_err: Option<String> = None;
     let mut sample_filter = SampleFilter::new();
@@ -352,7 +187,7 @@ pub fn run() -> Result<()> {
         gains = gains.map(|v| v / gm);
 
         if out.is_none() && out_retry <= Instant::now() {
-            match Output::open(desktop) {
+            match desktop.open_output() {
                 Ok(o) => {
                     out = Some(o);
                     last_err = None;

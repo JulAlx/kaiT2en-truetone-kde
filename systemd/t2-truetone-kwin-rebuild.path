@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 T2 TrueTone KDE Contributors
+# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 [Unit]
 Description=Watch KWin updates to rebuild T2 TrueTone KWin plugin
 ConditionPathExists=/usr/local/src/t2-truetone-kwin/CMakeLists.txt

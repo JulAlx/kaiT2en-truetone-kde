@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
-# Copyright (C) 2026 T2 TrueTone KDE Contributors
+# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 
 CARGO ?= cargo
 CMAKE ?= cmake
@@ -55,25 +55,20 @@ check-build:
 	@test -x "$(CLI_SRC)" || { echo "error: $(CLI_SRC) is missing; run 'make build' as your normal user first" >&2; exit 1; }
 
 install: check-build
-	$(INSTALL) -d -o root -g root -m 0755 $(BIN_DIR) $(APPS_DIR) $(ICONS_DIR) $(ICON_THEME_DIR) $(USER_UNIT_DIR) $(UDEV_DIR)
+	$(INSTALL) -d -o root -g root -m 0755 $(BIN_DIR) $(APPS_DIR) $(ICONS_DIR) $(ICON_THEME_DIR) $(USER_UNIT_DIR) $(UDEV_DIR) $(EXTENSION_DIR)
 	$(INSTALL) -o root -g root -m 0755 $(BIN_SRC) $(BIN_DIR)/$(BIN_NAME)
 	$(INSTALL) -o root -g root -m 0755 $(CLI_SRC) $(BIN_DIR)/$(CLI_NAME)
 	$(INSTALL) -o root -g root -m 0644 $(DESKTOP_SRC) $(APPS_DIR)/$(APP_ID).desktop
 	$(INSTALL) -o root -g root -m 0644 $(ICON_SRC) $(ICONS_DIR)/$(APP_ID).svg
 	$(INSTALL) -o root -g root -m 0644 $(UNIT_SRC) $(USER_UNIT_DIR)/t2-truetone.service
 	$(INSTALL) -o root -g root -m 0644 $(UDEV_SRC) $(UDEV_DIR)/70-t2-truetone.rules
-	@if command -v gnome-shell >/dev/null 2>&1; then \
-		$(INSTALL) -d -o root -g root -m 0755 $(EXTENSION_DIR) && \
-		$(INSTALL) -o root -g root -m 0644 $(EXTENSION_SRC)/extension.js $(EXTENSION_SRC)/metadata.json $(EXTENSION_DIR)/; \
-	fi
+	$(INSTALL) -o root -g root -m 0644 $(EXTENSION_SRC)/extension.js $(EXTENSION_SRC)/metadata.json $(EXTENSION_DIR)/
 	@if [ -f /usr/include/kwin/config-kwin.h ] || command -v kwin_wayland >/dev/null 2>&1; then \
 		$(MAKE) install-kwin; \
 	fi
 	udevadm control --reload
 	udevadm trigger --action=change --subsystem-match=hidraw
-	-if command -v $(GTK_UPDATE_ICON_CACHE) >/dev/null 2>&1; then \
-		$(GTK_UPDATE_ICON_CACHE) --force --ignore-theme-index $(ICON_THEME_DIR); \
-	fi
+	$(GTK_UPDATE_ICON_CACHE) --force --ignore-theme-index $(ICON_THEME_DIR)
 
 install-kwin:
 	$(INSTALL) -d -o root -g root -m 0755 $(LIBEXEC_DIR) $(KWIN_SRC_DIR) $(SYS_UNIT_DIR)
@@ -87,8 +82,12 @@ install-kwin:
 	systemctl enable t2-truetone-kwin-rebuild.service
 
 uninstall:
-	-systemctl disable --now t2-truetone-kwin-rebuild.path 2>/dev/null
-	-systemctl disable t2-truetone-kwin-rebuild.service 2>/dev/null
+	@if [ -f "$(SYS_UNIT_DIR)/t2-truetone-kwin-rebuild.path" ]; then \
+		systemctl disable --now t2-truetone-kwin-rebuild.path || true; \
+	fi
+	@if [ -f "$(SYS_UNIT_DIR)/t2-truetone-kwin-rebuild.service" ]; then \
+		systemctl disable t2-truetone-kwin-rebuild.service || true; \
+	fi
 	rm -f $(BIN_DIR)/$(BIN_NAME)
 	rm -f $(BIN_DIR)/$(CLI_NAME)
 	rm -f $(APPS_DIR)/$(APP_ID).desktop
@@ -102,11 +101,9 @@ uninstall:
 	rm -f /usr/lib64/qt6/plugins/kwin/plugins/t2truetone_kwin.so /usr/lib/qt6/plugins/kwin/plugins/t2truetone_kwin.so /usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/plugins/t2truetone_kwin.so
 	rm -f $(UDEV_DIR)/70-t2-truetone.rules
 	rm -rf $(EXTENSION_DIR)
-	-systemctl daemon-reload
+	systemctl daemon-reload || true
 	-udevadm control --reload
-	@if [ -d "$(ICON_THEME_DIR)" ] && command -v $(GTK_UPDATE_ICON_CACHE) >/dev/null 2>&1; then \
-		$(GTK_UPDATE_ICON_CACHE) --force --ignore-theme-index $(ICON_THEME_DIR); \
-	fi
+	@if [ -d "$(ICON_THEME_DIR)" ]; then $(GTK_UPDATE_ICON_CACHE) --force --ignore-theme-index $(ICON_THEME_DIR); fi
 
 clean:
 	$(CARGO) clean

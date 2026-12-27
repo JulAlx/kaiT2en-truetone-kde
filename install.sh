@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
-# Copyright (C) 2026 T2 TrueTone KDE Contributors
+# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 #
 # Standalone build & install script for T2 TrueTone (KDE Plasma 6 & GNOME).
 # Run as your normal user: ./install.sh (will invoke sudo only for install).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 T2 TrueTone KDE Contributors
+// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 //! Built-in panel backlight control and manual-change detection on KDE Plasma 6
 //! via PowerDevil's `org.kde.ScreenBrightness` D-Bus interface.
 //!
@@ -18,6 +18,9 @@ use anyhow::{Context, Result, anyhow};
 use zbus::blocking::{Connection, Proxy};
 use zbus::proxy::CacheProperties;
 
+use super::curve::Curve;
+use super::{Panel, log, unsupported};
+
 const SERVICE: &str = "org.kde.ScreenBrightness";
 const MANAGER_PATH: &str = "/org/kde/ScreenBrightness";
 const MANAGER_IFACE: &str = "org.kde.ScreenBrightness";
@@ -33,6 +36,60 @@ pub struct KdeBacklight {
     pub label: String,
     pub min: i32,
     pub max: i32,
+}
+
+struct KdePanel {
+    connection: Connection,
+    backlight: KdeBacklight,
+}
+
+pub fn open(product: &str, curve: &Curve) -> Result<Option<Box<dyn Panel>>> {
+    let connection = Connection::session().context("connecting to the session bus")?;
+    let Some(backlight) = find_internal(&connection)? else {
+        unsupported("PowerDevil reports no built-in backlight");
+        return Ok(None);
+    };
+    log(&format!(
+        "{product}, KDE {} ({}) range {}..{}, curve {curve:?}",
+        backlight.dbus_name, backlight.label, backlight.min, backlight.max
+    ));
+    Ok(Some(Box::new(KdePanel { connection, backlight })))
+}
+
+impl Panel for KdePanel {
+    fn linear(&self) -> Result<f32> {
+        read_linear(&self.connection, &self.backlight)
+    }
+
+    fn min_linear(&self) -> f32 {
+        self.backlight.min as f32 / self.backlight.max as f32
+    }
+
+    fn raw(&self, linear: f32) -> i32 {
+        ((linear * self.backlight.max as f32).round() as i32).clamp(self.backlight.min, self.backlight.max)
+    }
+
+    fn show(&mut self, linear: f32) -> Result<()> {
+        let value = self.raw(linear);
+        if set_raw(&self.connection, &self.backlight, value).is_ok() {
+            return Ok(());
+        }
+        self.backlight = refresh(&self.connection)?;
+        set_raw(&self.connection, &self.backlight, value)
+    }
+
+    fn watch(&self, sender: Sender<()>) {
+        watch(self.backlight.dbus_name.clone(), sender);
+    }
+
+    fn take_over(&self, state: &Path) -> Result<()> {
+        take_over_autobrightness(&state.join("kde-autobrightness"));
+        Ok(())
+    }
+
+    fn restore(&self, state: &Path) {
+        restore_autobrightness(&state.join("kde-autobrightness"));
+    }
 }
 
 fn manager_proxy(conn: &Connection) -> Result<Proxy<'_>> {

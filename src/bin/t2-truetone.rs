@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
+// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
 //! t2-truetone: settings and live state for the T2 TrueTone session daemon.
 
 use std::cell::RefCell;
@@ -11,7 +12,7 @@ use adw::prelude::*;
 use gtk4::glib;
 
 use t2_truetone::config;
-use t2_truetone::desktop::{self, Desktop};
+use t2_truetone::desktop;
 use t2_truetone::model::DEFAULT_STRENGTH;
 use t2_truetone::{SERVICE, status};
 
@@ -58,12 +59,8 @@ fn build(app: &adw::Application) {
         }
     };
 
-    let banner_text = match desktop::detect() {
-        Desktop::Kde => "KDE Night Light and built-in auto brightness are paused while T2 TrueTone is active",
-        Desktop::Gnome => "GNOME Night Light and auto brightness are turned off while T2 TrueTone is active",
-    };
     let banner = gtk4::Label::builder()
-        .label(banner_text)
+        .label(desktop::detect().banner())
         .wrap(true)
         .justify(gtk4::Justification::Center)
         .margin_top(12)
