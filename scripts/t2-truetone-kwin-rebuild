@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+# Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 #
 # Rebuilds and installs t2truetone_kwin.so whenever KWin / kwin-devel updates.
 # Triggered automatically by t2-truetone-kwin-rebuild.path and at boot by

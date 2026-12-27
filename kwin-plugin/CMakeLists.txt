@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+# Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 
 cmake_minimum_required(VERSION 3.20)
 project(t2truetone_kwin VERSION 0.1.0 LANGUAGES CXX)

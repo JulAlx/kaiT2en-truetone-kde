@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
-// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+// Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 //! Session daemon: sensor in, display color gains and brightness target out, at 10 Hz.
 
 use std::collections::VecDeque;

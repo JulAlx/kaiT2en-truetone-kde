@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+# Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 #
 # Builds Fedora RPMs (t2-truetone + t2-truetone-kwin) into dist/.
 # Pass --offline to build using the local Cargo cache without network access.

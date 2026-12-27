@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+// Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 
 #include "truetoneplugin.h"
 

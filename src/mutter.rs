@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
-// Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+// Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 //! org.gnome.Mutter.DisplayConfig: gamma LUT of the built-in panel.
 
 use std::collections::HashMap;

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Julian A. <46179911+JulAlx@users.noreply.github.com>
+# Copyright (C) 2026 Julian A. <jul.alx@outlook.com>
 
 %global debug_package %{nil}
 
@@ -184,9 +184,9 @@ fi
 %ghost %{_sharedstatedir}/t2-truetone/kwin-plugin-version
 
 %changelog
-* Tue Dec 22 2026 Julian A. <46179911+JulAlx@users.noreply.github.com> - 0.1.0-2
+* Tue Dec 22 2026 Julian A. <jul.alx@outlook.com> - 0.1.0-2
 - Add 5-sample rolling median filter on ALS readings to suppress low-light noise spikes
 - Replace binary low-light cold/warm gate with smoothstep blending across 1.5-5.0 lx and 5500-6500 K
 
-* Tue Dec 22 2026 Julian A. <46179911+JulAlx@users.noreply.github.com> - 0.1.0-1
+* Tue Dec 22 2026 Julian A. <jul.alx@outlook.com> - 0.1.0-1
 - Initial Fedora RPM with KDE Plasma 6 KWin self-rebuilding plugin subpackage
