@@ -95,11 +95,18 @@ impl Panel for GnomePanel {
     }
 
     fn take_over(&self, state: &Path) -> Result<()> {
-        take_over(&state.join("gnome-settings"))?;
+        let saved = state.join("gnome-settings");
+        take_over(&saved)?;
         if let Err(error) = enable_extension(EXTENSION) {
             log(&format!("enabling the shell extension failed: {error:#}"));
         }
-        shell::disable_auto_target(&self.connection)
+        if let Err(error) = shell::disable_auto_target(&self.connection) {
+            if let Err(restore_err) = restore(&saved) {
+                log(&format!("restoring GNOME settings failed: {restore_err:#}"));
+            }
+            return Err(error);
+        }
+        Ok(())
     }
 
     fn restore(&self, state: &Path) {

@@ -63,7 +63,7 @@ TrueTonePlugin::TrueTonePlugin()
 
 TrueTonePlugin::~TrueTonePlugin()
 {
-    if (m_active) {
+    if (m_active && KWin::kwinApp() && !KWin::kwinApp()->isTerminating()) {
         applyToInternalOutputs(QVector3D(1.0f, 1.0f, 1.0f));
     }
     auto bus = QDBusConnection::sessionBus();
@@ -78,6 +78,11 @@ void TrueTonePlugin::trackOutput(KWin::BackendOutput *output)
     }
     connect(output, &KWin::BackendOutput::enabledChanged, this, [this, output]() {
         if (m_active && output->isEnabled()) {
+            output->setChannelFactors(m_factors);
+        }
+    });
+    connect(output, &KWin::BackendOutput::dpmsModeChanged, this, [this, output]() {
+        if (m_active && output->isEnabled() && output->dpmsMode() == KWin::BackendOutput::DpmsMode::On) {
             output->setChannelFactors(m_factors);
         }
     });
